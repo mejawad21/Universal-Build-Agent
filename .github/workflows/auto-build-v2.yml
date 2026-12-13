@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "**/*.zip"
+      - "fixlog-patches/**"
       - ".github/workflows/auto-build-v2.yml"
 
 permissions:
@@ -53,23 +54,31 @@ jobs:
               )
 
           candidates = []
-          before = os.environ.get("BEFORE_SHA", "")
-          after = os.environ.get("AFTER_SHA", "")
+          patch_file = Path("fixlog-patches/v1.1.patch")
+          fixlog_source = Path("fixlog-dec-13-2026-12-06-36-pm.zip")
 
-          if before and after and set(before) != {"0"}:
-              result = subprocess.run(
-                  ["git", "diff", "--name-only", before, after],
-                  capture_output=True,
-                  text=True,
-                  check=False,
-              )
-              for line in result.stdout.splitlines():
-                  path = Path(line.strip())
-                  if valid_zip(path):
-                      candidates.append(path)
+          if patch_file.is_file():
+              if not fixlog_source.is_file():
+                  raise SystemExit(f"FixLog source archive not found: {fixlog_source}")
+              candidates = [fixlog_source]
+          else:
+              before = os.environ.get("BEFORE_SHA", "")
+              after = os.environ.get("AFTER_SHA", "")
 
-          if not candidates:
-              candidates = [path for path in Path(".").rglob("*.zip") if valid_zip(path)]
+              if before and after and set(before) != {"0"}:
+                  result = subprocess.run(
+                      ["git", "diff", "--name-only", before, after],
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+                  for line in result.stdout.splitlines():
+                      path = Path(line.strip())
+                      if valid_zip(path):
+                          candidates.append(path)
+
+              if not candidates:
+                  candidates = [path for path in Path(".").rglob("*.zip") if valid_zip(path)]
 
           if not candidates:
               raise SystemExit("No ZIP found. Upload an Android or Windows source ZIP.")
@@ -128,6 +137,8 @@ jobs:
                           build_text,
                           flags=re.IGNORECASE,
                       )
+                      if not sdk_match:
+                          sdk_match = re.search(r'release\(\s*([0-9]+)', build_text)
                       if sdk_match:
                           compile_sdk = sdk_match.group(1)
                           build_tools = f"{compile_sdk}.0.0"
@@ -142,7 +153,9 @@ jobs:
                       if agp_match:
                           try:
                               major, minor = [int(x) for x in agp_match.group(1).split(".")[:2]]
-                              if (major, minor) <= (8, 7):
+                              if major >= 9:
+                                  gradle_version = "9.3.1"
+                              elif (major, minor) <= (8, 7):
                                   gradle_version = "8.9"
                               elif (major, minor) <= (8, 10):
                                   gradle_version = "8.11.1"
@@ -223,6 +236,19 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Generate debug signing keystore
+        shell: bash
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Locate Android SDK
         shell: bash
         run: |
@@ -257,6 +283,9 @@ jobs:
           rm -rf extracted deliverables
           mkdir extracted deliverables
           unzip -q "${{ needs.detect.outputs.zip_file }}" -d extracted
+          if [ -f "$GITHUB_WORKSPACE/fixlog-patches/v1.1.patch" ]; then
+            patch -p1 -d extracted -i "$GITHUB_WORKSPACE/fixlog-patches/v1.1.patch"
+          fi
 
       - name: Build APK
         shell: bash
