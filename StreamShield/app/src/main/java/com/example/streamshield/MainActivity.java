@@ -45,16 +45,6 @@ public class MainActivity extends Activity {
         }
     };
 
-    private static final String PLAYER_LAYOUT_SCRIPT =
-        "(function(){" +
-        "var css='html,body{background:#000!important;} ytm-player, #player-container-id, .html5-video-player{'+" +
-        "'position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:999999!important;background:#000!important;}'+" +
-        "'ytm-player video, #player-container-id video, .html5-video-player video, video{'+" +
-        "'width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;background:#000!important;}'+" +
-        "'ytm-player .ytp-chrome-bottom, .html5-video-player .ytp-chrome-bottom{z-index:1000000!important;}'" +
-        ";var id='streamshield-player-style';var s=document.getElementById(id);if(!s){s=document.createElement('style');s.id=id;document.documentElement.appendChild(s);}s.textContent=css;" +
-        "})();";
-
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.BLACK);
@@ -148,14 +138,8 @@ public class MainActivity extends Activity {
     }
 
     private void applyPlayerLayout() {
-        if (web != null) {
-            web.evaluateJavascript(PLAYER_LAYOUT_SCRIPT, null);
-            web.evaluateJavascript(
-                "(function(){if(window.__streamShieldObserver)return;window.__streamShieldObserver=true;" +
-                "var run=function(){var s=document.getElementById('streamshield-player-style');if(!s){ " +
-                "var x=document.createElement('style');x.id='streamshield-player-style';x.textContent='ytm-player,#player-container-id,.html5-video-player{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:999999!important;background:#000!important}video{width:100%!important;height:100%!important;object-fit:contain!important;background:#000!important}';document.documentElement.appendChild(x);}};" +
-                "new MutationObserver(run).observe(document.documentElement,{childList:true,subtree:true});run();})();", null);
-        }
+        // Keep YouTube in its native WebView layout. Forcing the player container
+        // over the full page can cover the interface with a black layer.
     }
 
     private void updatePipParams(boolean playing) {
